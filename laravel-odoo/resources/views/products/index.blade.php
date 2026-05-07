@@ -8,6 +8,7 @@
 
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css">
     <link rel="stylesheet" href="https://cdn.datatables.net/1.13.8/css/dataTables.bootstrap5.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/responsive/2.5.0/css/responsive.bootstrap5.min.css">
 
     <style>
         body {
@@ -428,10 +429,24 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
     <script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap5.min.js"></script>
+    <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
+    <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
 
     <script>
         $(document).ready(function() {
             $('#productTable').DataTable({
+                responsive: true,
+                autoWidth: false,
+                dom: "<'row align-items-center mb-3'<'col-md-6'l><'col-md-6'f>>rt<'row align-items-center mt-3'<'col-md-5'i><'col-md-7'p>>",
+                columnDefs: [{
+                        targets: [0, 4],
+                        orderable: true
+                    },
+                    {
+                        targets: [0],
+                        searchable: false
+                    }
+                ],
                 language: {
                     search: "Cari:",
                     lengthMenu: "Tampilkan _MENU_ data",
@@ -443,6 +458,7 @@
                         next: "›"
                     }
                 },
+                lengthMenu: [10, 25, 50, 100],
                 pageLength: 10,
                 order: [
                     [4, 'asc']
