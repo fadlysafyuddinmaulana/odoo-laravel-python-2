@@ -4,6 +4,97 @@ Panduan lengkap membuat project Odoo-Laravel-Python dari awal sampai siap produc
 
 ---
 
+## Quick Start — Buat project dari awal
+
+Jika ingin membuat project ini dari awal (baru), gunakan salah satu alur berikut: 1) Buat project Laravel baru dan Python service, atau 2) Clone repository contoh dan jalankan dependensi. Di bawah ada perintah praktis untuk Windows, Linux/macOS.
+
+### A. Buat project baru (Windows)
+
+1. Buat folder kerja dan buat Laravel project:
+
+```powershell
+mkdir odoo-laravel-python
+cd odoo-laravel-python
+composer create-project laravel/laravel laravel-odoo
+cd laravel-odoo
+```
+
+2. Install dependency PHP & JS, lalu buat key:
+
+```powershell
+composer install
+npm install
+npm run dev
+copy .env.example .env
+php artisan key:generate
+```
+
+3. Edit `.env` sesuai database dan Odoo (lihat bagian 2 di panduan).
+
+4. Buat Python service:
+
+```powershell
+cd ..
+mkdir python-service
+cd python-service
+python -m venv venv
+venv\Scripts\activate
+python -m pip install --upgrade pip
+pip install Flask requests python-dotenv
+# Buat file app.py dan folder services, lalu isi sesuai panduan (lihat bagian 6)
+```
+
+### B. Buat project baru (Linux / macOS)
+
+```bash
+mkdir odoo-laravel-python
+cd odoo-laravel-python
+composer create-project laravel/laravel laravel-odoo
+cd laravel-odoo
+composer install
+npm install
+npm run dev
+cp .env.example .env
+php artisan key:generate
+
+cd ..
+mkdir python-service
+cd python-service
+python3 -m venv venv
+source venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt || pip install Flask requests python-dotenv
+```
+
+### C. Jika ingin langsung clone repository (jika tersedia)
+
+Ganti `<repo-url>` dengan URL repository Anda:
+
+```bash
+git clone <repo-url> odoo-laravel-python
+cd odoo-laravel-python/laravel-odoo
+composer install
+cp .env.example .env      # Windows: copy .env.example .env
+php artisan key:generate
+php artisan migrate
+npm install
+npm run dev
+
+cd ../python-service
+python -m venv venv
+source venv/bin/activate  # Windows: venv\Scripts\activate
+pip install -r requirements.txt
+python app.py
+```
+
+Catatan singkat:
+
+- Pastikan MySQL berjalan dan kredensial di `.env` valid.
+- Pastikan URL Odoo di `.env` benar (ODOO_URL, ODOO_DATABASE, ODOO_USERNAME, ODOO_API_KEY).
+- Untuk Windows gunakan `copy` dan `venv\Scripts\activate`.
+
+Untuk detail konfigurasi file dan kode (controller, services, migration, dan Flask app), lihat sisa panduan di dokumen ini.
+
 ## 0. System Requirements
 
 Sebelum memulai, pastikan sudah install di sistem:
@@ -613,16 +704,21 @@ class ProductApiController extends Controller
 
     /**
      * POST /api/products/analyze
-     * Analisis produk via Python service
+     * Alur wajib: Laravel ambil data dari Odoo dulu, lalu kirim ke Python service
      */
-    public function analyze(Request $request, PythonService $python)
+    public function analyze(OdooService $odoo, PythonService $python)
     {
         try {
-            $products = $request->input('products') ?? Product::all()->toArray();
+            // 1) Ambil produk real-time dari Odoo lewat service Laravel
+            $products = $odoo->getProducts(500);
+
+            // 2) Kirim hasil fetch Odoo ke Python untuk dianalisis
             $result = $python->analyze($products);
 
             return response()->json([
                 'status' => 'success',
+                'source' => 'odoo_then_python',
+                'fetched_from_odoo' => count($products),
                 'data' => $result
             ]);
         } catch (\Exception $e) {
@@ -740,11 +836,126 @@ curl -X POST http://localhost:8000/api/products \
   -H "Content-Type: application/json" \
   -d '{"name":"Test","price":100,"stock":10}'
 
-# 5. Analyze
-curl -X POST http://localhost:8000/api/products/analyze \
-  -H "Content-Type: application/json" \
-  -d '[]'
+# 5. Analyze (Laravel fetch dari Odoo dulu, lalu kirim ke Python)
+curl -X POST http://localhost:8000/api/products/analyze
 ```
+
+### 5.4 Urutan Integrasi Wajib: Laravel -> Odoo -> Python
+
+Gunakan urutan ini agar konsisten dengan perubahan terbaru:
+
+1. Laravel memanggil `OdooService::getProducts()` untuk ambil data real-time dari Odoo.
+1. Laravel (controller) menerima data mentah Odoo.
+1. Laravel memanggil `PythonService::analyze($products)` dan mengirim data Odoo tadi ke Flask.
+1. Flask mengembalikan hasil analisis (`status`, `stock_level`, dan data turunan lain).
+1. Laravel mengembalikan JSON response ke client atau menampilkannya ke view.
+
+Contoh cepat validasi urutan:
+
+```bash
+# A. Pastikan Odoo fetch via Laravel berhasil
+php artisan tinker
+$odoo = app(App\Services\OdooService::class);
+$items = $odoo->getProducts(3);
+count($items);
+
+# B. Baru jalankan analyze endpoint
+curl -X POST http://localhost:8000/api/products/analyze
+```
+
+---
+
+## Kernel & Scheduler (Artisan Kernel & Scheduled Tasks)
+
+Berikut langkah praktis untuk membuat dan menjadwalkan tugas `artisan` (kernel) di project ini.
+
+1. Buat command Artisan
+
+```bash
+php artisan make:command SyncProductsFromOdoo
+```
+
+2. Implementasi minimal di `app/Console/Commands/SyncProductsFromOdoo.php`:
+
+```php
+<?php
+namespace App\Console\Commands;
+
+use Illuminate\Console\Command;
+
+class SyncProductsFromOdoo extends Command
+{
+    protected $signature = 'products:sync';
+    protected $description = 'Sync products from Odoo to local DB';
+
+    public function handle()
+    {
+        $odoo = app(\App\Services\OdooService::class);
+        $sync = app(\App\Services\ProductSyncService::class);
+
+        $products = $odoo->getProducts(500);
+        $sync->sync($products);
+
+        $this->info('Products synced: ' . count($products));
+    }
+}
+```
+
+3. Daftarkan ke scheduler di `app/Console/Kernel.php` (metode `schedule`):
+
+```php
+use Illuminate\Console\Scheduling\Schedule;
+
+protected function schedule(Schedule $schedule)
+{
+    // Jalankan setiap jam
+    $schedule->command('products:sync')->hourly();
+}
+```
+
+4. Menjalankan scheduler
+
+- Linux/macOS (cron): tambahkan entry berikut agar `schedule:run` dipanggil setiap menit:
+
+```cron
+* * * * * cd /path/to/laravel-odoo && php artisan schedule:run >> /dev/null 2>&1
+```
+
+- Windows (Task Scheduler): buat task menjalankan:
+
+```
+C:\path\to\php.exe C:\path\to\project\artisan schedule:run
+```
+
+- Alternatif (development): jalankan worker long-running:
+
+```bash
+php artisan schedule:work
+```
+
+5. Production: jalankan di process manager (Supervisor/systemd)
+
+Contoh `systemd` unit:
+
+```ini
+[Unit]
+Description=Laravel Scheduler
+
+[Service]
+User=www-data
+WorkingDirectory=/path/to/laravel-odoo
+ExecStart=/usr/bin/php artisan schedule:work
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+```
+
+6. Testing
+
+- Jalankan manual: `php artisan products:sync`.
+- Jalankan scheduler sekali: `php artisan schedule:run --verbose`.
+- Cek log: `storage/logs/laravel.log`.
 
 ---
 

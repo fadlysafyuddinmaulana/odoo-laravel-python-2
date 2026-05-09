@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'python' => [
+        'url' => env('PYTHON_SERVICE_URL', 'http://localhost:5000'),
+        'timeout' => (int) env('PYTHON_SERVICE_TIMEOUT', 30),
+    ],
+
 ];

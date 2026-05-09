@@ -307,15 +307,29 @@
                         {{ $totalProducts }} produk
                     </span>
                 </div>
-                <small class="text-muted" style="font-size:12px">
-                    Klik header kolom untuk mengurutkan
-                </small>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm me-2">
+                        <span class="input-group-text">Cari</span>
+                        <input id="productSearchAnalyze" type="search" class="form-control"
+                            placeholder="Cari nama atau ID">
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Tampilan</span>
+                        <select id="productLengthAnalyze" class="form-select">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </div>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table id="productTable" class="table table-hover align-middle mb-0 w-100">
                         <thead>
                             <tr>
+                                <th style="width:60px">No</th>
                                 <th>ID</th>
                                 <th>Nama Produk</th>
                                 <th>Harga</th>
@@ -324,20 +338,42 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @if (!empty($products))
-                                @foreach ($products as $product)
-                                    <tr>
-                                        <td>{{ $product['id'] ?? '#' }}</td>
+                            @php
+                                $groups = [];
+                                if (!empty($products) && is_array($products)) {
+                                    foreach ($products as $p) {
+                                        $name = (string) ($p['name'] ?? '-');
+                                        $groups[$name][] = $p;
+                                    }
+                                }
+                                $rowNo = 0;
+                            @endphp
+
+                            @if (!empty($groups))
+                                @foreach ($groups as $name => $variants)
+                                    @php
+                                        $rowNo++;
+                                        $parentId = 'grp_a' . $rowNo;
+                                        $first = $variants[0];
+                                    @endphp
+                                    <tr class="group-parent" data-group="{{ $parentId }}">
+                                        <td class="fw-semibold">{{ $rowNo }}</td>
+                                        <td>{{ $first['id'] ?? '#' }}</td>
                                         <td>
-                                            <p class="fw-bold mb-0 text-dark">
-                                                {{ $product['name'] ?? 'Nama tidak tersedia' }}</p>
+                                            <p class="fw-bold mb-0 text-dark">{{ $name }}</p>
+                                            @if (count($variants) > 1)
+                                                <small class="text-muted">{{ count($variants) }} variant</small>
+                                                <button
+                                                    class="btn btn-sm btn-outline-secondary ms-2 btn-toggle-variants"
+                                                    data-target="{{ $parentId }}">Variants</button>
+                                            @endif
                                         </td>
-                                        <td>Rp {{ number_format($product['price'] ?? 0, 0, ',', '.') }}</td>
+                                        <td>Rp {{ number_format($first['price'] ?? 0, 0, ',', '.') }}</td>
                                         <td>
-                                            {{ $product['stock'] ?? 0 }}
+                                            {{ $first['stock'] ?? 0 }}
                                             <div class="stock-bar-wrap">
                                                 <div class="stock-bar"
-                                                    style="width: {{ min(100, (($product['stock'] ?? 0) / 50) * 100) }}%; background-color: {{ ($product['stock'] ?? 0) > 10 ? '#198754' : (($product['stock'] ?? 0) > 0 ? '#ffc107' : '#dc3545') }};">
+                                                    style="width: {{ min(100, (($first['stock'] ?? 0) / 50) * 100) }}%; background-color: {{ ($first['stock'] ?? 0) > 10 ? '#198754' : (($first['stock'] ?? 0) > 0 ? '#ffc107' : '#dc3545') }};">
                                                 </div>
                                             </div>
                                         </td>
@@ -348,68 +384,179 @@
                                                     'Stok Aman' => ['class' => 'badge-ok', 'text' => 'Stok Aman'],
                                                     'Habis' => ['class' => 'badge-critical', 'text' => 'Habis'],
                                                 ];
-                                                $status = $product['status_python'] ?? 'Habis';
+                                                $status = $first['status_python'] ?? 'Habis';
                                                 $info = $statusInfo[$status] ?? $statusInfo['Habis'];
                                             @endphp
                                             <span
                                                 class="badge rounded-pill px-2 py-1 {{ $info['class'] }}">{{ $info['text'] }}</span>
                                         </td>
                                     </tr>
+
+                                    @if (count($variants) > 1)
+                                        @foreach ($variants as $v)
+                                            <tr class="group-child d-none" data-group="{{ $parentId }}">
+                                                <td></td>
+                                                <td>{{ $v['id'] ?? '#' }}</td>
+                                                <td>{{ $v['name'] ?? '-' }} <small
+                                                        class="text-muted">(variant)</small>
+                                                </td>
+                                                <td>Rp {{ number_format($v['price'] ?? 0, 0, ',', '.') }}</td>
+                                                <td>
+                                                    {{ $v['stock'] ?? 0 }}
+                                                    <div class="stock-bar-wrap">
+                                                        <div class="stock-bar"
+                                                            style="width: {{ min(100, (($v['stock'] ?? 0) / 50) * 100) }}%; background-color: {{ ($v['stock'] ?? 0) > 10 ? '#198754' : (($v['stock'] ?? 0) > 0 ? '#ffc107' : '#dc3545') }};">
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    @php
+                                                        $status = $v['status_python'] ?? 'Habis';
+                                                        $info = $statusInfo[$status] ?? $statusInfo['Habis'];
+                                                    @endphp
+                                                    <span
+                                                        class="badge rounded-pill px-2 py-1 {{ $info['class'] }}">{{ $info['text'] }}</span>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    @endif
                                 @endforeach
                             @else
                                 <tr>
-                                    <td colspan="5" class="text-center">Tidak ada data produk untuk dianalisis.</td>
+                                    <td colspan="6" class="text-center">Tidak ada data produk untuk dianalisis.
+                                    </td>
                                 </tr>
                             @endif
                         </tbody>
                     </table>
                 </div>
             </div>
-            <div class="card-footer bg-white border-top-0 px-4 py-3"></div>
+            <div class="card-footer bg-white border-top-0 px-4 py-3">
+                <div id="productPaginationAnalyze" class="d-flex justify-content-between align-items-center">
+                    <div id="productInfoAnalyze" class="text-muted" style="font-size:13px">Menampilkan 0–0 dari 0
+                    </div>
+                    <nav>
+                        <ul id="productPagerAnalyze" class="pagination mb-0"></ul>
+                    </nav>
+                </div>
+            </div>
         </div>
 
     </div>{{-- /container --}}
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap5.min.js"></script>
-    <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
-    <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
 
     <script>
-        $(document).ready(function() {
-            $('#productTable').DataTable({
-                responsive: true,
-                autoWidth: false,
-                dom: "<'row align-items-center mb-3'<'col-md-6'l><'col-md-6'f>>rt<'row align-items-center mt-3'<'col-md-5'i><'col-md-7'p>>",
-                columnDefs: [{
-                        targets: [3, 4],
-                        orderable: true
-                    },
-                    {
-                        targets: [0],
-                        searchable: false
-                    }
-                ],
-                language: {
-                    search: "Cari:",
-                    lengthMenu: "Tampilkan _MENU_ data",
-                    info: "Menampilkan _START_–_END_ dari _TOTAL_ produk",
-                    infoEmpty: "Tidak ada data",
-                    zeroRecords: "Produk tidak ditemukan",
-                    paginate: {
-                        previous: "‹",
-                        next: "›"
-                    }
-                },
-                lengthMenu: [10, 25, 50, 100],
-                pageLength: 10,
-                order: [
-                    [0, 'asc']
-                }
+        // Toggle variant rows in analyze view
+        $(function() {
+            $(document).on('click', '.btn-toggle-variants', function(e) {
+                e.preventDefault();
+                var target = $(this).data('target');
+                var $rows = $('tr.group-child[data-group="' + target + '"]');
+                $rows.toggleClass('d-none');
+                $(this).text($rows.hasClass('d-none') ? 'Variants' : 'Hide');
             });
         });
+
+        // Lightweight datatable: search + pagination for grouped rows (analyze)
+        (function() {
+            var $table = $('#productTable');
+            var $search = $('#productSearchAnalyze');
+            var $length = $('#productLengthAnalyze');
+            var $info = $('#productInfoAnalyze');
+            var $pager = $('#productPagerAnalyze');
+
+            function collectItems() {
+                var items = [];
+                $table.find('tr.group-parent').each(function() {
+                    var $p = $(this);
+                    var group = $p.data('group');
+                    var name = $p.find('td').eq(2).text().trim().toLowerCase();
+                    var idText = $p.find('td').eq(1).text().trim();
+                    var $children = $table.find('tr.group-child[data-group="' + group + '"]');
+                    items.push({
+                        group: group,
+                        name: name,
+                        idText: idText,
+                        $parent: $p,
+                        $children: $children
+                    });
+                });
+                return items;
+            }
+
+            var items = collectItems();
+            var state = {
+                page: 1,
+                length: parseInt($length.val(), 10)
+            };
+
+            function renderPager(totalPages) {
+                $pager.empty();
+                if (totalPages <= 1) return;
+                for (var i = 1; i <= totalPages; i++) {
+                    var active = i === state.page ? 'active' : '';
+                    $pager.append('<li class="page-item ' + active + '"><a href="#" class="page-link" data-page="' + i +
+                        '">' + i + '</a></li>');
+                }
+            }
+
+            function applyFilter() {
+                var q = ($search.val() || '').trim().toLowerCase();
+                var filtered = items.filter(function(it) {
+                    if (!q) return true;
+                    if (it.name.indexOf(q) !== -1) return true;
+                    if ((it.idText || '').indexOf(q) !== -1) return true;
+                    var found = false;
+                    it.$children.each(function() {
+                        if ($(this).text().toLowerCase().indexOf(q) !== -1) {
+                            found = true;
+                            return false;
+                        }
+                    });
+                    return found;
+                });
+
+                var total = filtered.length;
+                var perPage = state.length;
+                var totalPages = Math.max(1, Math.ceil(total / perPage));
+                if (state.page > totalPages) state.page = totalPages;
+
+                items.forEach(function(it) {
+                    it.$parent.addClass('d-none');
+                    it.$children.addClass('d-none');
+                });
+
+                var start = (state.page - 1) * perPage;
+                var end = start + perPage;
+                filtered.slice(start, end).forEach(function(it) {
+                    it.$parent.removeClass('d-none');
+                });
+
+                renderPager(totalPages);
+                var showingStart = total === 0 ? 0 : start + 1;
+                var showingEnd = Math.min(total, end);
+                $info.text('Menampilkan ' + showingStart + '–' + showingEnd + ' dari ' + total + '');
+            }
+
+            $search.on('input', function() {
+                state.page = 1;
+                applyFilter();
+            });
+            $length.on('change', function() {
+                state.length = parseInt($(this).val(), 10);
+                state.page = 1;
+                applyFilter();
+            });
+            $pager.on('click', 'a.page-link', function(e) {
+                e.preventDefault();
+                state.page = parseInt($(this).data('page'), 10);
+                applyFilter();
+            });
+
+            applyFilter();
+        })();
     </script>
 
 </body>

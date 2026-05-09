@@ -11,7 +11,21 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        $schedule->command('sync:products')->everyMinute();
+        $schedulerLog = storage_path('logs/scheduler.log');
+
+        $schedule->command('sync:products')
+            ->everyTenMinutes()
+            ->withoutOverlapping()
+            ->appendOutputTo($schedulerLog);
+
+        $schedule->command('analyze:products --limit=500')
+            ->everyThirtyMinutes()
+            ->withoutOverlapping()
+            ->appendOutputTo($schedulerLog);
+
+        $schedule->command('python:health-check')
+            ->everyFiveMinutes()
+            ->appendOutputTo($schedulerLog);
     }
 
     /**

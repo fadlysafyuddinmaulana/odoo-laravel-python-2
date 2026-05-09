@@ -255,9 +255,14 @@
                         Manajemen &amp; monitoring stok produk Odoo
                     </p>
                 </div>
-                <a href="/analyze-products-view" class="btn btn-light btn-sm fw-semibold px-3">
-                    📊 Lihat Analisis Python
-                </a>
+                <div class="d-flex gap-2">
+                    <a href="/analyze-products-view" class="btn btn-light btn-sm fw-semibold px-3">
+                        📊 Lihat Analisis Python
+                    </a>
+                    <a href="/analysis-runs" class="btn btn-light btn-sm fw-semibold px-3">
+                        📈 Historis Scheduler
+                    </a>
+                </div>
             </div>
         </div>
 
@@ -359,15 +364,29 @@
                     <span class="ms-2 badge bg-secondary bg-opacity-10 text-secondary fw-normal" id="badge-count"
                         style="font-size:12px">{{ $totalProducts }} produk</span>
                 </div>
-                <small class="text-muted" style="font-size:12px">
-                    Klik header kolom untuk mengurutkan
-                </small>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm me-2">
+                        <span class="input-group-text">Cari</span>
+                        <input id="productSearchIndex" type="search" class="form-control"
+                            placeholder="Cari nama atau ID">
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text">Tampilan</span>
+                        <select id="productLengthIndex" class="form-select">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                        </select>
+                    </div>
+                </div>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
                     <table id="productTable" class="table table-hover align-middle mb-0 w-100">
                         <thead class="table-light">
                             <tr>
+                                <th style="width:60px">No</th>
                                 <th style="width:68px">Gambar</th>
                                 <th>Nama Produk</th>
                                 <th>Harga</th>
@@ -376,50 +395,109 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($products as $product)
-                                <tr>
+                            @php
+                                // Group products by name to detect variants
+                                $groups = [];
+                                foreach ($products as $p) {
+                                    $name = (string) ($p['name'] ?? '-');
+                                    $groups[$name][] = $p;
+                                }
+                                $rowNo = 0;
+                            @endphp
+
+                            @foreach ($groups as $name => $variants)
+                                @php
+                                    $rowNo++;
+                                    $parentId = 'grp_' . $rowNo;
+                                @endphp
+                                @php $first = $variants[0]; @endphp
+                                <tr class="group-parent" data-group="{{ $parentId }}">
+                                    <td class="fw-semibold">{{ $rowNo }}</td>
                                     <td>
-                                        @if (!empty($product['image_url']))
-                                            <img src="{{ $product['image_url'] }}" class="product-img"
-                                                alt="{{ $product['name'] }}">
+                                        @if (!empty($first['image_url']))
+                                            <img src="{{ $first['image_url'] }}" class="product-img"
+                                                alt="{{ $name }}">
                                         @else
                                             <div class="img-placeholder">NO IMG</div>
                                         @endif
                                     </td>
                                     <td>
-                                        <span class="fw-semibold text-dark" style="font-size:14px">
-                                            {{ $product['name'] }}
-                                        </span>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div>
+                                                <span class="fw-semibold text-dark"
+                                                    style="font-size:14px">{{ $name }}</span>
+                                                @if (count($variants) > 1)
+                                                    <div class="text-muted" style="font-size:12px">
+                                                        {{ count($variants) }} variant</div>
+                                                @endif
+                                            </div>
+                                            @if (count($variants) > 1)
+                                                <button class="btn btn-sm btn-outline-secondary btn-toggle-variants"
+                                                    data-target="{{ $parentId }}">Variants</button>
+                                            @endif
+                                        </div>
                                     </td>
-                                    <td class="fw-medium text-dark">
-                                        Rp {{ number_format($product['list_price'], 0, ',', '.') }}
-                                    </td>
+                                    <td class="fw-medium text-dark">Rp
+                                        {{ number_format($first['list_price'] ?? 0, 0, ',', '.') }}</td>
                                     <td class="text-dark">
-                                        {{ number_format($product['qty_available'], 0, ',', '.') }}
-                                    </td>
+                                        {{ number_format($first['qty_available'] ?? 0, 0, ',', '.') }}</td>
                                     <td>
-                                        @if ($product['qty_available'] > 10)
-                                            <span class="badge badge-stock-ok rounded-pill px-3 py-1">
-                                                ✓ Tersedia
-                                            </span>
-                                        @elseif ($product['qty_available'] > 0)
-                                            <span class="badge badge-stock-low rounded-pill px-3 py-1">
-                                                ⚠ Stok Rendah
-                                            </span>
+                                        @php $qty = (int) ($first['qty_available'] ?? 0); @endphp
+                                        @if ($qty > 10)
+                                            <span class="badge badge-stock-ok rounded-pill px-3 py-1">✓ Tersedia</span>
+                                        @elseif ($qty > 0)
+                                            <span class="badge badge-stock-low rounded-pill px-3 py-1">⚠ Stok
+                                                Rendah</span>
                                         @else
-                                            <span class="badge badge-stock-empty rounded-pill px-3 py-1">
-                                                ✕ Habis
-                                            </span>
+                                            <span class="badge badge-stock-empty rounded-pill px-3 py-1">✕ Habis</span>
                                         @endif
                                     </td>
                                 </tr>
+
+                                @if (count($variants) > 1)
+                                    @foreach ($variants as $v)
+                                        <tr class="group-child d-none" data-group="{{ $parentId }}">
+                                            <td></td>
+                                            <td>
+                                                @if (!empty($v['image_url']))
+                                                    <img src="{{ $v['image_url'] }}" class="product-img"
+                                                        alt="{{ $v['name'] }}">
+                                                @else
+                                                    <div class="img-placeholder">NO IMG</div>
+                                                @endif
+                                            </td>
+                                            <td>{{ $v['name'] }} <small class="text-muted">(ID:
+                                                    {{ $v['id'] ?? '-' }})</small></td>
+                                            <td>Rp {{ number_format($v['list_price'] ?? 0, 0, ',', '.') }}</td>
+                                            <td>{{ number_format($v['qty_available'] ?? 0, 0, ',', '.') }}</td>
+                                            <td>
+                                                @php $q = (int) ($v['qty_available'] ?? 0); @endphp
+                                                @if ($q > 10)
+                                                    <span class="badge badge-stock-ok rounded-pill px-3 py-1">✓
+                                                        Tersedia</span>
+                                                @elseif ($q > 0)
+                                                    <span class="badge badge-stock-low rounded-pill px-3 py-1">⚠ Stok
+                                                        Rendah</span>
+                                                @else
+                                                    <span class="badge badge-stock-empty rounded-pill px-3 py-1">✕
+                                                        Habis</span>
+                                                @endif
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                @endif
                             @endforeach
                         </tbody>
                     </table>
                 </div>
             </div>
             <div class="card-footer bg-white border-top-0 px-4 py-3">
-                {{-- DataTables pagination akan masuk sini otomatis --}}
+                <div id="productPaginationIndex" class="d-flex justify-content-between align-items-center">
+                    <div id="productInfoIndex" class="text-muted" style="font-size:13px">Menampilkan 0–0 dari 0</div>
+                    <nav>
+                        <ul id="productPagerIndex" class="pagination mb-0"></ul>
+                    </nav>
+                </div>
             </div>
         </div>
 
@@ -427,44 +505,124 @@
 
     <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.8/js/jquery.dataTables.min.js"></script>
-    <script src="https://cdn.datatables.net/1.13.8/js/dataTables.bootstrap5.min.js"></script>
-    <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
-    <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
 
     <script>
-        $(document).ready(function() {
-            $('#productTable').DataTable({
-                responsive: true,
-                autoWidth: false,
-                dom: "<'row align-items-center mb-3'<'col-md-6'l><'col-md-6'f>>rt<'row align-items-center mt-3'<'col-md-5'i><'col-md-7'p>>",
-                columnDefs: [{
-                        targets: [0, 4],
-                        orderable: true
-                    },
-                    {
-                        targets: [0],
-                        searchable: false
-                    }
-                ],
-                language: {
-                    search: "Cari:",
-                    lengthMenu: "Tampilkan _MENU_ data",
-                    info: "Menampilkan _START_–_END_ dari _TOTAL_ produk",
-                    infoEmpty: "Tidak ada data",
-                    zeroRecords: "Produk tidak ditemukan",
-                    paginate: {
-                        previous: "‹",
-                        next: "›"
-                    }
-                },
-                lengthMenu: [10, 25, 50, 100],
-                pageLength: 10,
-                order: [
-                    [4, 'asc']
-                }
+        // Toggle variant rows
+        $(function() {
+            $(document).on('click', '.btn-toggle-variants', function(e) {
+                e.preventDefault();
+                var target = $(this).data('target');
+                var $rows = $('tr.group-child[data-group="' + target + '"]');
+                $rows.toggleClass('d-none');
+                $(this).text($rows.hasClass('d-none') ? 'Variants' : 'Hide');
             });
         });
+
+        // Lightweight datatable: search + pagination for grouped rows (index)
+        (function() {
+            var $table = $('#productTable');
+            var $search = $('#productSearchIndex');
+            var $length = $('#productLengthIndex');
+            var $info = $('#productInfoIndex');
+            var $pager = $('#productPagerIndex');
+
+            function collectItems() {
+                var items = [];
+                $table.find('tr.group-parent').each(function() {
+                    var $p = $(this);
+                    var group = $p.data('group');
+                    var name = $p.find('td').eq(2).text().trim().toLowerCase();
+                    var idText = $p.find('td').eq(1).text().trim();
+                    var $children = $table.find('tr.group-child[data-group="' + group + '"]');
+                    items.push({
+                        group: group,
+                        name: name,
+                        idText: idText,
+                        $parent: $p,
+                        $children: $children
+                    });
+                });
+                return items;
+            }
+
+            var items = collectItems();
+            var state = {
+                page: 1,
+                length: parseInt($length.val(), 10)
+            };
+
+            function renderPager(totalPages) {
+                $pager.empty();
+                if (totalPages <= 1) return;
+                for (var i = 1; i <= totalPages; i++) {
+                    var active = i === state.page ? 'active' : '';
+                    $pager.append('<li class="page-item ' + active + '"><a href="#" class="page-link" data-page="' + i +
+                        '">' + i + '</a></li>');
+                }
+            }
+
+            function applyFilter() {
+                var q = ($search.val() || '').trim().toLowerCase();
+                var filtered = items.filter(function(it) {
+                    if (!q) return true;
+                    if (it.name.indexOf(q) !== -1) return true;
+                    if ((it.idText || '').indexOf(q) !== -1) return true;
+                    // check children text
+                    var found = false;
+                    it.$children.each(function() {
+                        if ($(this).text().toLowerCase().indexOf(q) !== -1) {
+                            found = true;
+                            return false;
+                        }
+                    });
+                    return found;
+                });
+
+                var total = filtered.length;
+                var perPage = state.length;
+                var totalPages = Math.max(1, Math.ceil(total / perPage));
+                if (state.page > totalPages) state.page = totalPages;
+
+                // hide all
+                items.forEach(function(it) {
+                    it.$parent.addClass('d-none');
+                    it.$children.addClass('d-none');
+                });
+
+                // show only current page
+                var start = (state.page - 1) * perPage;
+                var end = start + perPage;
+                filtered.slice(start, end).forEach(function(it) {
+                    it.$parent.removeClass('d-none');
+                    // if children previously toggled open, keep their visibility
+                    // but default remain hidden until user clicks
+                });
+
+                renderPager(totalPages);
+                var showingStart = total === 0 ? 0 : start + 1;
+                var showingEnd = Math.min(total, end);
+                $info.text('Menampilkan ' + showingStart + '–' + showingEnd + ' dari ' + total + '');
+            }
+
+            // events
+            $search.on('input', function() {
+                state.page = 1;
+                applyFilter();
+            });
+            $length.on('change', function() {
+                state.length = parseInt($(this).val(), 10);
+                state.page = 1;
+                applyFilter();
+            });
+            $pager.on('click', 'a.page-link', function(e) {
+                e.preventDefault();
+                state.page = parseInt($(this).data('page'), 10);
+                applyFilter();
+            });
+
+            // init
+            applyFilter();
+        })();
     </script>
 
 </body>
